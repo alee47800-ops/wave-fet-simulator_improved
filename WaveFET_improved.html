@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Wave FET — 굽네채널 | 곡률 정량화 & 전기적 성능 분석</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=DM+Sans:wght@300;400;500;600&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+  --bg:       #03050c;
+  --bg2:      #070c1a;
+  --panel:    rgba(6,10,22,0.97);
+  --border:   rgba(40,90,200,0.18);
+  --border2:  rgba(40,90,200,0.08);
+  --tdim:     #7a9bbf;
+  --tmid:     #a0c0dd;
+  --thi:      #d0e8f8;
+  --tbright:  #ffffff;
+  --cwave:    #00d4a8;
+  --cgaa:     #a855f7;
+  --cgood:    #22d3a4;
+  --cwarn:    #fbbf24;
+  --cbad:     #f87171;
+  --cblue:    #60a5fa;
+  --grd1:     linear-gradient(135deg, #00d4a8, #0090ff);
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body{
+  background:var(--bg);
+  font-family:'DM Sans',sans-serif;
+  color:var(--thi);
+  height:100vh;width:100vw;
+  overflow:hidden;
+  display:flex;flex-direction:column;
+}
+body::after{
+  content:'';position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 60% 40% at 15% 20%, rgba(0,212,168,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 30% at 85% 80%, rgba(96,165,250,0.04) 0%, transparent 60%),
+    repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.015) 3px,rgba(0,0,0,0.015) 6px);
+  pointer-events:none;z-index:0;
+}
+
+/* ── TOP NAV ── */
+#topbar{
+  position:relative;z-index:100;
+  height:50px;
+  background:rgba(3,5,12,0.98);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 16px;gap:0;
+  flex-shrink:0;
+}
+.logo{
+  display:flex;align-items:baseline;gap:10px;margin-right:24px;
+}
+.logo-main{
+  font-family:'Orbitron',monospace;font-weight:900;font-size:13px;
+  letter-spacing:3px;color:var(--cwave);text-transform:uppercase;
+  text-shadow:0 0 20px rgba(0,212,168,0.5);
+}
+.logo-team{
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--tmid);letter-spacing:2px;
+}
+
+.tabs{display:flex;gap:0;border-radius:6px;overflow:hidden;border:1px solid var(--border);margin-right:auto;}
+.tab{
+  padding:6px 16px;background:transparent;
+  border:none;border-right:1px solid var(--border);
+  font-family:'JetBrains Mono',monospace;font-size:12px;
+  letter-spacing:1px;color:var(--tmid);cursor:pointer;
+  transition:all 0.18s;text-transform:uppercase;
+}
+.tab:last-child{border-right:none;}
+.tab:hover{color:var(--thi);background:rgba(40,90,200,0.08);}
+.tab.active{background:rgba(0,212,168,0.12);color:var(--cwave);border-bottom:1px solid var(--cwave);}
+
+.top-meta{display:flex;gap:8px;align-items:center;}
+.meta-pill{
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  padding:3px 9px;border-radius:12px;letter-spacing:1px;
+  border:1px solid var(--border);color:var(--tmid);
+}
+.meta-pill.live{border-color:rgba(0,212,168,0.4);color:var(--cwave);}
+
+/* ── CONTENT AREA ── */
+#content{
+  position:relative;z-index:1;
+  flex:1;display:flex;overflow:hidden;
+}
+
+/* ══════════ TAB 0: 3D COMPARE ══════════ */
+#tab-3d{display:flex;width:100%;height:100%;}
+
+#viz-area{
+  flex:1;display:grid;grid-template-columns:1fr 1fr;
+  gap:1px;background:rgba(20,40,80,0.1);
+  position:relative;
+}
+#viz-area.solo{grid-template-columns:1fr;}
+
+.v-cell{position:relative;background:var(--bg);overflow:hidden;}
+.v-cell canvas{width:100%;height:100%;display:block;}
+.cell-lbl{
+  position:absolute;top:10px;left:13px;
+  font-family:'Orbitron',monospace;font-size:11px;font-weight:700;
+  letter-spacing:3px;text-transform:uppercase;pointer-events:none;z-index:10;
+}
+.cell-lbl.gaa{color:var(--cgaa);text-shadow:0 0 12px rgba(168,85,247,0.6);}
+.cell-lbl.wave{color:var(--cwave);text-shadow:0 0 12px rgba(0,212,168,0.6);}
+.cell-badge{
+  position:absolute;top:10px;right:13px;
+  font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;
+  padding:2px 8px;border-radius:3px;pointer-events:none;z-index:10;
+}
+.cell-badge.ref{background:rgba(168,85,247,0.12);color:var(--cgaa);border:1px solid rgba(168,85,247,0.3);}
+.cell-badge.novel{background:rgba(0,212,168,0.12);color:var(--cwave);border:1px solid rgba(0,212,168,0.3);}
+.kappa-overlay{
+  position:absolute;bottom:9px;left:13px;
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--tmid);letter-spacing:1px;pointer-events:none;z-index:10;
+}
+.kappa-overlay.wave{color:rgba(0,212,168,0.6);}
+
+/* 3D 우측 패널 */
+#panel-3d{
+  width:230px;flex-shrink:0;
+  background:var(--panel);border-left:1px solid var(--border);
+  overflow-y:auto;padding:14px 13px;
+  display:flex;flex-direction:column;gap:12px;
+}
+#panel-3d::-webkit-scrollbar{width:3px;}
+#panel-3d::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+
+.p-section{
+  background:rgba(255,255,255,0.02);
+  border:1px solid var(--border2);border-radius:8px;
+  padding:11px 12px;
+}
+.p-title{
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  letter-spacing:2px;text-transform:uppercase;
+  margin-bottom:10px;
+  display:flex;align-items:center;gap:6px;
+}
+.p-title::before{content:'';display:inline-block;width:3px;height:3px;border-radius:50%;}
+.p-title.gaa{color:var(--cgaa);}
+.p-title.gaa::before{background:var(--cgaa);}
+.p-title.wave{color:var(--cwave);}
+.p-title.wave::before{background:var(--cwave);}
+
+.p-row{display:flex;justify-content:space-between;margin-bottom:5px;align-items:baseline;}
+.p-row:last-child{margin-bottom:0;}
+.p-key{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--tmid);}
+.p-val{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;}
+.p-val.gaa{color:var(--cgaa);}
+.p-val.wave{color:var(--cwave);}
+
+.sl-row{margin-bottom:8px;}
+.sl-lbl{
+  font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--thi);
+  letter-spacing:1px;display:flex;justify-content:space-between;margin-bottom:4px;
+}
+.sl-lbl span{color:var(--tbright);font-weight:600;}
+input[type=range]{
+  width:100%;height:3px;cursor:pointer;
+  -webkit-appearance:none;appearance:none;
+  background:rgba(40,90,200,0.15);border-radius:2px;outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:11px;height:11px;
+  border-radius:50%;cursor:pointer;transition:transform 0.1s;
+  background:var(--cwave);box-shadow:0 0 8px rgba(0,212,168,0.6);
+}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3);}
+
+.live-kpi{
+  background:rgba(0,212,168,0.05);
+  border:1px solid rgba(0,212,168,0.2);
+  border-radius:6px;padding:9px 11px;
+}
+.live-kpi-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(0,212,168,0.8);letter-spacing:2px;text-transform:uppercase;margin-bottom:3px;}
+.live-kpi-val{font-family:'Orbitron',monospace;font-size:16px;font-weight:700;color:var(--cwave);}
+.live-kpi-sub{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--tmid);margin-top:2px;}
+
+/* ── BOTTOM STATUS BAR ── */
+#statusbar{
+  position:relative;z-index:100;
+  height:48px;
+  background:rgba(3,5,12,0.98);
+  border-top:1px solid var(--border);
+  display:flex;align-items:center;padding:0 16px;gap:16px;
+  flex-shrink:0;
+}
+.sb-item{display:flex;flex-direction:column;gap:1px;}
+.sb-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--tmid);letter-spacing:2px;text-transform:uppercase;}
+.sb-val{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;}
+.sb-val.gaa{color:var(--cgaa);}
+.sb-val.wave{color:var(--cwave);}
+.sb-val.good{color:var(--cgood);}
+.sb-sep{width:1px;height:28px;background:var(--border);flex-shrink:0;}
+.sb-hint{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--tmid);margin-left:auto;letter-spacing:1px;}
+
+.view-btns{display:flex;gap:4px;margin-right:8px;}
+.vbtn{
+  padding:3px 10px;border:1px solid var(--border);border-radius:3px;
+  background:transparent;font-family:'JetBrains Mono',monospace;
+  font-size:11px;color:var(--tmid);cursor:pointer;transition:all 0.15s;
+  letter-spacing:1px;
+}
+.vbtn:hover{color:var(--thi);border-color:rgba(0,212,168,0.3);}
+.vbtn.active{background:rgba(0,212,168,0.1);color:var(--cwave);border-color:rgba(0,212,168,0.4);}
+
+/* ══════════ TAB 1: NOISE ══════════ */
+#tab-noise{
+  display:none;width:100%;height:100%;
+  padding:16px;gap:14px;overflow:auto;
+  grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;
+}
+#tab-noise.active-tab{display:grid;}
+
+.noise-card{
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:14px 16px;display:flex;flex-direction:column;gap:8px;overflow:hidden;
+}
+.nc-title{
+  font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:2px;
+  text-transform:uppercase;color:var(--cblue);
+  display:flex;justify-content:space-between;align-items:center;
+}
+.nc-subtitle{font-size:10px;color:var(--tmid);letter-spacing:1px;}
+.nc-formula{
+  font-family:'JetBrains Mono',monospace;font-size:12px;
+  color:rgba(0,212,168,0.9);background:rgba(0,212,168,0.04);
+  padding:5px 9px;border-radius:4px;border-left:2px solid rgba(0,212,168,0.3);
+}
+canvas.chart-canvas{flex:1;min-height:0;}
+
+/* ── noise param sliders row ── */
+#noise-ctrl{
+  grid-column:1/-1;
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:12px 16px;
+  display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+}
+.nc-sl-group{display:flex;align-items:center;gap:10px;flex:1;min-width:160px;}
+.nc-sl-label{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--thi);letter-spacing:1px;white-space:nowrap;}
+.nc-sl-val{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:var(--cwave);min-width:44px;}
+.nc-sl-group input[type=range]{flex:1;}
+
+/* ══════════ TAB 2: METRICS ══════════ */
+#tab-metrics{
+  display:none;width:100%;height:100%;overflow:auto;
+  padding:16px;gap:14px;
+  grid-template-columns:1fr 1fr 1fr;grid-template-rows:auto 1fr;
+}
+#tab-metrics.active-tab{display:grid;}
+
+.metric-kpi-row{
+  grid-column:1/-1;
+  display:flex;gap:12px;
+}
+.mkpi{
+  flex:1;background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:13px 16px;display:flex;flex-direction:column;gap:4px;
+}
+.mkpi-label{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--thi);letter-spacing:2px;text-transform:uppercase;}
+.mkpi-val{font-family:'Orbitron',monospace;font-size:18px;font-weight:700;}
+.mkpi-val.wave{color:var(--cwave);}
+.mkpi-val.gaa{color:var(--cgaa);}
+.mkpi-val.good{color:var(--cgood);}
+.mkpi-desc{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--tmid);}
+
+.metric-card{
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:14px 16px;display:flex;flex-direction:column;gap:10px;
+  overflow:hidden;
+}
+.mc-title{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--cblue);}
+
+/* comparison table */
+.cmp-tbl{width:100%;border-collapse:collapse;font-family:'JetBrains Mono',monospace;}
+.cmp-tbl th{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--thi);padding:5px 8px;border-bottom:1px solid var(--border2);text-align:center;}
+.cmp-tbl th:first-child{text-align:left;}
+.cmp-tbl td{font-size:12px;padding:7px 8px;border-bottom:1px solid var(--border2);text-align:center;font-weight:500;}
+.cmp-tbl td:first-child{text-align:left;font-size:11px;color:var(--thi);}
+.cmp-tbl tr:last-child td{border-bottom:none;}
+.cmp-tbl tr:hover td{background:rgba(40,90,200,0.04);}
+
+.badge{display:inline-block;padding:1px 7px;border-radius:8px;font-size:11px;font-weight:600;}
+.badge.good{background:rgba(34,211,164,0.12);color:var(--cgood);border:1px solid rgba(34,211,164,0.3);}
+.badge.warn{background:rgba(251,191,36,0.12);color:var(--cwarn);border:1px solid rgba(251,191,36,0.3);}
+.badge.bad{background:rgba(248,113,113,0.12);color:var(--cbad);border:1px solid rgba(248,113,113,0.3);}
+.badge.neu{background:rgba(74,106,138,0.15);color:var(--tmid);border:1px solid rgba(74,106,138,0.25);}
+
+/* ══════════ TAB 3: FOM ══════════ */
+#tab-fom{
+  display:none;width:100%;height:100%;overflow:auto;
+  padding:16px;gap:14px;
+  grid-template-columns:1fr 1fr;
+}
+#tab-fom.active-tab{display:grid;}
+
+.fom-card{
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:14px 16px;display:flex;flex-direction:column;gap:10px;
+  overflow:hidden;
+}
+.fom-title{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--cblue);}
+.fom-big{
+  text-align:center;padding:14px 0;
+  font-family:'Orbitron',monospace;
+}
+.fom-big-label{font-size:11px;color:var(--tmid);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;}
+.fom-big-val{font-size:28px;font-weight:900;color:var(--cwave);text-shadow:0 0 30px rgba(0,212,168,0.4);}
+.fom-big-unit{font-size:12px;color:var(--tmid);margin-top:3px;}
+
+.fom-eq{
+  font-family:'JetBrains Mono',monospace;font-size:12px;
+  color:rgba(0,212,168,0.95);background:rgba(0,212,168,0.04);
+  padding:8px 12px;border-radius:6px;
+  border:1px solid rgba(0,212,168,0.15);
+  line-height:1.8;
+}
+.fom-eq .comment{color:var(--tmid);font-size:11px;}
+
+/* ── Research note box ── */
+.research-note{
+  grid-column:1/-1;
+  background:rgba(6,10,22,0.9);border:1px solid rgba(0,212,168,0.2);border-radius:10px;
+  padding:14px 16px;
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--thi);line-height:1.9;letter-spacing:0.3px;
+}
+.research-note .rn-title{
+  color:var(--cwave);letter-spacing:3px;text-transform:uppercase;
+  font-size:11px;margin-bottom:8px;display:block;
+}
+.research-note .rn-tag{color:var(--cwarn);font-weight:600;}
+.research-note .rn-ref{color:var(--tmid);}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+</style>
+</head>
+<body>
+
+<!-- ━━━ TOP NAV ━━━ -->
+<div id="topbar">
+  <div class="logo">
+    <div class="logo-main">Wave FET</div>
+    <div class="logo-team">굽네채널 · 성균관대 · 신원준 교수님</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab(0,this)">3D 구조</button>
+    <button class="tab" onclick="switchTab(1,this)">노이즈 분석</button>
+    <button class="tab" onclick="switchTab(2,this)">특성 비교</button>
+    <button class="tab" onclick="switchTab(3,this)">FOM 계산</button>
+  </div>
+
+  <div class="top-meta">
+    <div class="meta-pill live">● LIVE</div>
+    <div class="meta-pill" id="m-n">N=3</div>
+    <div class="meta-pill" id="m-kappa">κ=—</div>
+    <div class="meta-pill" id="m-weff">W_eff=—</div>
+  </div>
+</div>
+
+<!-- ━━━ CONTENT ━━━ -->
+<div id="content">
+
+  <!-- ══ TAB 0: 3D STRUCTURE ══ -->
+  <div id="tab-3d">
+    <div id="viz-area">
+      <div class="v-cell" id="cell-gaa">
+        <canvas id="cv-gaa"></canvas>
+        <div class="cell-lbl gaa">GAA FET</div>
+        <div class="cell-badge ref">NANOSHEET · REF</div>
+        <div class="kappa-overlay">κ = 0 · 평탄 채널 · W_eff = W_phys</div>
+      </div>
+      <div class="v-cell" id="cell-wave">
+        <canvas id="cv-wave"></canvas>
+        <div class="cell-lbl wave">Wave FET ★</div>
+        <div class="cell-badge novel">SERRATED · κ &gt; 0</div>
+        <div class="kappa-overlay wave" id="kap-ov">N=3 · κ_max=— · W_eff +—%</div>
+      </div>
+    </div>
+
+    <!-- 우측 컨트롤 패널 -->
+    <div id="panel-3d">
+
+      <!-- GAA 고정 파라미터 -->
+      <div class="p-section">
+        <div class="p-title gaa">GAA FET (고정)</div>
+        <div class="p-row"><span class="p-key">Sheet 폭 W</span><span class="p-val gaa">1.0 μm</span></div>
+        <div class="p-row"><span class="p-key">Sheet 두께 t</span><span class="p-val gaa">8 nm</span></div>
+        <div class="p-row"><span class="p-key">Sheet 수</span><span class="p-val gaa">3 sheets</span></div>
+        <div class="p-row"><span class="p-key">게이트 길이 Lg</span><span class="p-val gaa">14 nm</span></div>
+        <div class="p-row"><span class="p-key">κ (곡률)</span><span class="p-val gaa">0 (평탄)</span></div>
+        <div class="p-row"><span class="p-key">SS</span><span class="p-val gaa">64–68 mV/dec</span></div>
+      </div>
+
+      <!-- Wave FET 슬라이더 -->
+      <div class="p-section">
+        <div class="p-title wave">Wave FET 파라미터</div>
+
+        <div class="sl-row">
+          <div class="sl-lbl">굴곡 수 N (채널 내) <span id="vN">3</span></div>
+          <input type="range" id="slN" min="1" max="10" step="1" value="3">
+        </div>
+        <div class="sl-row">
+          <div class="sl-lbl">진폭 A / W 비율 <span id="vA">0.20</span></div>
+          <input type="range" id="slA" min="0.05" max="0.40" step="0.05" value="0.20">
+        </div>
+
+        <!-- N 시각화 도트 -->
+        <div style="display:flex;gap:3px;flex-wrap:wrap;margin:6px 0;">
+          <div id="n-dots"></div>
+        </div>
+      </div>
+
+      <!-- Live KPI -->
+      <div class="live-kpi">
+        <div class="live-kpi-label">실시간 W_eff</div>
+        <div class="live-kpi-val" id="kpi-weff">—</div>
+        <div class="live-kpi-sub" id="kpi-kappa">κ_max: — μm⁻¹</div>
+      </div>
+
+      <div class="live-kpi" style="background:rgba(168,85,247,0.05);border-color:rgba(168,85,247,0.2);">
+        <div class="live-kpi-label" style="color:rgba(168,85,247,0.9);">λ = W / N</div>
+        <div class="live-kpi-val" id="kpi-lam" style="color:var(--cgaa);">—</div>
+        <div class="live-kpi-sub" id="kpi-ion">Ion 향상: —</div>
+      </div>
+
+      <!-- view buttons -->
+      <div class="view-btns" style="justify-content:center;">
+        <button class="vbtn active" id="vb-duo" onclick="setView('duo')">분할</button>
+        <button class="vbtn" id="vb-solo-gaa" onclick="setView('gaa')">GAA</button>
+        <button class="vbtn" id="vb-solo-wave" onclick="setView('wave')">Wave</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ TAB 1: NOISE ══ -->
+  <div id="tab-noise">
+    <!-- noise params row -->
+    <div id="noise-ctrl" style="grid-column:1/-1;grid-row:1;">
+      <div class="nc-sl-group">
+        <div class="nc-sl-label">N (굴곡 수)</div>
+        <input type="range" id="ns-N" min="1" max="10" step="1" value="3">
+        <div class="nc-sl-val" id="nsv-N">3</div>
+      </div>
+      <div class="nc-sl-group">
+        <div class="nc-sl-label">α (트랩 감도)</div>
+        <input type="range" id="ns-alpha" min="0.5" max="5.0" step="0.5" value="1.5">
+        <div class="nc-sl-val" id="nsv-alpha">1.5</div>
+      </div>
+      <div class="nc-sl-group">
+        <div class="nc-sl-label">진폭 A / W</div>
+        <input type="range" id="ns-A" min="0.05" max="0.40" step="0.05" value="0.20">
+        <div class="nc-sl-val" id="nsv-A">0.20</div>
+      </div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--thi);border-left:1px solid var(--border);padding-left:16px;line-height:1.8;">
+        모델: <span style="color:var(--cwave);">Nt(κ) = Nt0·(1+α·κ̃)</span><br>
+        κ̃ = κ_max / κ_ref &nbsp;|&nbsp; <span style="color:var(--cwarn);">α: 실험 추출 예정</span>
+      </div>
+    </div>
+
+    <div class="noise-card">
+      <div class="nc-title">PSD — 주파수 스펙트럼 <span class="nc-subtitle">S_Id(f) vs f</span></div>
+      <div class="nc-formula" id="psd-formula">S_Id(f) = α_H·I_D² / (N·f)  ← Hooge 1/f 모델</div>
+      <canvas class="chart-canvas" id="ch-psd"></canvas>
+    </div>
+
+    <div class="noise-card">
+      <div class="nc-title">Nt vs κ_max <span class="nc-subtitle">계면 트랩 밀도 vs 곡률</span></div>
+      <div class="nc-formula">Nt(κ) = Nt0 · (1 + α · κ̃) &nbsp; [연구의 핵심 관계]</div>
+      <canvas class="chart-canvas" id="ch-nt"></canvas>
+    </div>
+
+    <div class="noise-card">
+      <div class="nc-title">RTN 시뮬레이션 <span class="nc-subtitle">단일 트랩 점유 확률</span></div>
+      <div class="nc-formula">P(occupied) = 1/(1+exp((E_t−E_f)/kT))</div>
+      <canvas class="chart-canvas" id="ch-rtn"></canvas>
+    </div>
+
+    <div class="noise-card">
+      <div class="nc-title">N 스윕 — 성능 vs 노이즈 <span class="nc-subtitle">Ion 향상 & Nt 증가 Trade-off</span></div>
+      <div class="nc-formula">FOM = ΔIon / ΔSId &nbsp; ← 최적 N 탐색</div>
+      <canvas class="chart-canvas" id="ch-sweep"></canvas>
+    </div>
+  </div>
+
+  <!-- ══ TAB 2: METRICS ══ -->
+  <div id="tab-metrics">
+    <!-- KPI 상단 -->
+    <div class="metric-kpi-row">
+      <div class="mkpi"><div class="mkpi-label">W_eff / W_phys</div><div class="mkpi-val wave" id="mk-weff">—</div><div class="mkpi-desc">유효 채널 폭 증가율</div></div>
+      <div class="mkpi"><div class="mkpi-label">κ_max</div><div class="mkpi-val gaa" id="mk-kappa">—</div><div class="mkpi-desc">최대 곡률 [μm⁻¹]</div></div>
+      <div class="mkpi"><div class="mkpi-label">Ion 향상</div><div class="mkpi-val good" id="mk-ion">—</div><div class="mkpi-desc">W_eff 기반 전류 향상</div></div>
+      <div class="mkpi"><div class="mkpi-label">Nt / Nt0</div><div class="mkpi-val" id="mk-nt" style="color:var(--cwarn)">—</div><div class="mkpi-desc">계면 트랩 밀도 비율</div></div>
+      <div class="mkpi"><div class="mkpi-label">SS (추정)</div><div class="mkpi-val" id="mk-ss" style="color:var(--thi)">—</div><div class="mkpi-desc">문턱 이하 스윙 [mV/dec]</div></div>
+    </div>
+
+    <!-- 비교 테이블 -->
+    <div class="metric-card" style="grid-column:1/3;">
+      <div class="mc-title">GAA FET vs Wave FET — 상세 비교</div>
+      <table class="cmp-tbl">
+        <thead><tr>
+          <th>파라미터</th>
+          <th style="color:var(--cgaa)">GAA FET (논문)</th>
+          <th style="color:var(--cwave)">Wave FET ★</th>
+          <th style="color:var(--cblue)">변화</th>
+        </tr></thead>
+        <tbody id="cmp-tbody">
+          <!-- JS로 채움 -->
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 파라미터 설명 -->
+    <div class="metric-card">
+      <div class="mc-title">물리 모델 요약</div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--thi);line-height:2.0;">
+        <div style="margin-bottom:6px;"><span style="color:var(--cwave);">W_eff</span> = ∫arc 길이 / λ × W_phys</div>
+        <div style="margin-bottom:6px;"><span style="color:var(--cwave);">κ_max</span> = A·(2π/λ)²</div>
+        <div style="margin-bottom:6px;"><span style="color:var(--cwarn);">Nt(κ)</span> = Nt0·(1+α·κ̃)</div>
+        <div style="margin-bottom:6px;"><span style="color:var(--thi);">SS_wave</span> ≈ SS_gaa·(1+β·κ)</div>
+        <div style="margin-bottom:6px;"><span style="color:var(--thi);">DIBL_wave</span> ≈ DIBL·(1−γ·ΔW)</div>
+        <div style="color:var(--tmid);margin-top:8px;font-size:11px;line-height:1.9;">
+          β≈0.005 · γ≈0.08 · α: 실험 추출 예정<br>
+          TCAD Sentaurus 검증 예정
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB 3: FOM ══ -->
+  <div id="tab-fom">
+    <!-- FOM 정의 & 결과 -->
+    <div class="fom-card">
+      <div class="fom-title">FOM — Figure of Merit</div>
+      <div class="fom-eq">
+        FOM = ΔIon / ΔS_Id<br>
+        <span class="comment">     = (Ion_wave − Ion_gaa) / (S_Id_wave − S_Id_gaa)</span><br><br>
+        ΔIon ≈ (W_eff/W_phys − 1) × Ion_gaa × 0.85<br>
+        <span class="comment">      [0.85: 비이상적 W_eff 기여 보정계수]</span><br><br>
+        ΔS_Id ≈ S_Id_gaa × (Nt_wave/Nt_gaa − 1)<br>
+        <span class="comment">      [Hooge: S_Id ∝ Nt, 주파수 1/f 성분]</span>
+      </div>
+      <div class="fom-big">
+        <div class="fom-big-label">현재 N 설정에서의 FOM</div>
+        <div class="fom-big-val" id="fom-val">—</div>
+        <div class="fom-big-unit" id="fom-unit">ΔIon / ΔS_Id</div>
+      </div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--tmid);line-height:1.9;">
+        ↑ FOM이 높을수록 노이즈 증가 대비 성능 향상이 큼<br>
+        α 파라미터가 FOM에 직접 영향 → 실험적 추출 핵심
+      </div>
+    </div>
+
+    <!-- FOM vs N 그래프 -->
+    <div class="fom-card">
+      <div class="fom-title">FOM vs N (굴곡 수) — 최적점 탐색</div>
+      <canvas class="chart-canvas" id="ch-fom"></canvas>
+    </div>
+
+    <!-- Research notes -->
+    <div class="research-note">
+      <span class="rn-title">▸ 프로젝트 취지 — Wave FET 채널 곡률의 정량화와 전기적 성능 분석</span>
+      <span class="rn-tag">[연구 핵심 차별점]</span> 기존 FinFET·GAA FET에서 다루지 않은 <span style="color:var(--cwave)">채널 굴곡률(κ)과 계면 트랩 밀도(Nt) 간의 정량적 관계</span>를 최초 분석.<br>
+      <span class="rn-tag">[설계 축 1]</span> 파동형 채널로 동일 물리 면적 내 W_eff 증대 → Ion/Ioff 향상, SS 개선.<br>
+      <span class="rn-tag">[설계 축 2]</span> Nt(κ) = Nt0·(1+α·κ) 모델로 RTN/LFN 특성 예측 → 최적 곡률 κ* 도출.<br>
+      <span class="rn-tag">[설계 축 3]</span> ALD HZO 강유전체 통합(FeFET) → 메모리 윈도우 확장, 뉴로모픽 응용.<br>
+      <span class="rn-ref">참고: Lee et al. IEDM 2022 (Samsung) · Choi et al. IEDM 2020 (IBM 2nm) · Taur &amp; Ning 2021</span>
+    </div>
+
+    <!-- N & α 슬라이더 (FOM 탭) -->
+    <div class="fom-card">
+      <div class="fom-title">파라미터 조정</div>
+      <div class="sl-row"><div class="sl-lbl">굴곡 수 N <span id="fv-N">3</span></div><input type="range" id="fs-N" min="1" max="10" step="1" value="3"></div>
+      <div class="sl-row"><div class="sl-lbl">진폭 A/W <span id="fv-A">0.20</span></div><input type="range" id="fs-A" min="0.05" max="0.40" step="0.05" value="0.20"></div>
+      <div class="sl-row"><div class="sl-lbl">트랩 감도 α <span id="fv-alpha">1.5</span></div><input type="range" id="fs-alpha" min="0.5" max="5.0" step="0.5" value="1.5"></div>
+
+      <div class="live-kpi" style="margin-top:4px;">
+        <div class="live-kpi-label">최적 N* (FOM 최대)</div>
+        <div class="live-kpi-val" id="opt-N">—</div>
+        <div class="live-kpi-sub" id="opt-fom">최대 FOM: —</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ━━━ STATUS BAR ━━━ -->
+<div id="statusbar">
+  <div class="view-btns">
+    <button class="vbtn active" id="sb-duo" onclick="setView('duo')">2분할</button>
+    <button class="vbtn" id="sb-gaa" onclick="setView('gaa')">GAA</button>
+    <button class="vbtn" id="sb-wave" onclick="setView('wave')">Wave</button>
+  </div>
+  <div class="sb-sep"></div>
+  <div class="sb-item"><div class="sb-label">N (굴곡)</div><div class="sb-val wave" id="sb-n">3</div></div>
+  <div class="sb-sep"></div>
+  <div class="sb-item"><div class="sb-label">W_eff/W</div><div class="sb-val wave" id="sb-weff">—</div></div>
+  <div class="sb-sep"></div>
+  <div class="sb-item"><div class="sb-label">κ_max</div><div class="sb-val good" id="sb-kappa">—</div></div>
+  <div class="sb-sep"></div>
+  <div class="sb-item"><div class="sb-label">Ion 향상</div><div class="sb-val good" id="sb-ion">—</div></div>
+  <div class="sb-sep"></div>
+  <div class="sb-item"><div class="sb-label">SS 추정</div><div class="sb-val" id="sb-ss" style="color:var(--thi)">—</div></div>
+  <div class="sb-sep"></div>
+  <div class="sb-item"><div class="sb-label">FOM</div><div class="sb-val wave" id="sb-fom">—</div></div>
+  <div class="sb-hint">드래그: 회전 · 스크롤: 줌</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+<script>
+// ═══════════════════════════════════════
+//  PHYSICS ENGINE
+// ═══════════════════════════════════════
+const W_PHYS = 1.0; // μm
+const N_SHEETS = 3, SHEET_T = 0.12, SPACING = 0.25, GATE_L = 2.0;
+const SS_GAA = 66, DIBL_GAA = 27, ION_GAA = 1.0;
+const BETA = 0.005, GAMMA = 0.08;
+
+function arcRatio(amp, N) {
+  const lam = W_PHYS/N, k = 2*Math.PI/lam, S = 400;
+  let arc = 0;
+  for(let i=0;i<S;i++){
+    const x1=(i/S)*lam, x2=((i+1)/S)*lam;
+    arc += 0.5*(Math.sqrt(1+(amp*k*Math.cos(k*x1))**2)+Math.sqrt(1+(amp*k*Math.cos(k*x2))**2))*(x2-x1);
+  }
+  return arc/lam;
+}
+function kappaMax(amp, N) {
+  const lam = W_PHYS/N;
+  return amp*(2*Math.PI/lam)**2;
+}
+function calcPhysics(N, amp, alpha) {
+  const ratio = arcRatio(amp, N);
+  const kappa = kappaMax(amp, N);
+  const kNorm = kappa / (kappaMax(0.20, 5)); // 정규화 기준: A=0.2, N=5
+  const dW = ratio - 1;
+  const ion = ratio * 0.85;
+  const ss = SS_GAA * (1 + BETA * kappa);
+  const dibl = DIBL_GAA * (1 - GAMMA * dW);
+  const nt = 1 + alpha * kNorm;
+  const fom = (ion - ION_GAA) / Math.max(0.001, nt - 1);
+  return {N, amp, ratio, kappa, kNorm, dW, ion, ss, dibl, nt, fom, lam:W_PHYS/N};
+}
+
+// ═══════════════════════════════════════
+//  GLOBAL STATE
+// ═══════════════════════════════════════
+let gN=3, gAmp=0.20, gAlpha=1.5;
+function getState(){ return calcPhysics(gN, gAmp, gAlpha); }
+
+// ═══════════════════════════════════════
+//  THREE.JS UTILS
+// ═══════════════════════════════════════
+function mat(color,o={}){
+  return new THREE.MeshStandardMaterial({
+    color, metalness:o.m??0.25, roughness:o.r??0.55,
+    transparent:o.o!=null, opacity:o.o??1.0,
+    emissive:o.e??0x000000, emissiveIntensity:o.ei??0,
+    side:THREE.DoubleSide
+  });
+}
+function box(g,w,h,d,x,y,z,m){
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+  mesh.position.set(x,y,z);mesh.castShadow=true;g.add(mesh);
+  const edges=new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(w,h,d)),
+    new THREE.LineBasicMaterial({color:0x0a1830,transparent:true,opacity:0.3})
+  );
+  edges.position.set(x,y,z);g.add(edges);
+}
+function waveRibbon(halfW,halfL,nX,nZ,amp,lam,thick){
+  const pos=[],idx=[],CW=halfW*2,CL=halfL*2,rows=nZ+1,cols=nX+1;
+  const getY=x=>amp*Math.sin((2*Math.PI/lam)*x);
+  for(let f=0;f<2;f++){
+    const dy=f===0?thick/2:-thick/2;
+    for(let iz=0;iz<=nZ;iz++)for(let ix=0;ix<=nX;ix++){
+      const x=-halfW+(ix/nX)*CW,z=-halfL+(iz/nZ)*CL;
+      pos.push(x,getY(x)+dy,z);
+    }
+  }
+  for(let iz=0;iz<nZ;iz++)for(let ix=0;ix<nX;ix++){
+    const a=iz*cols+ix,b=a+1,c=a+cols,d=c+1;
+    idx.push(a,c,b,b,c,d);
+  }
+  const off=rows*cols;
+  for(let iz=0;iz<nZ;iz++)for(let ix=0;ix<nX;ix++){
+    const a=off+iz*cols+ix,b=a+1,c=a+cols,d=c+1;
+    idx.push(a,b,c,b,d,c);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setIndex(idx);geo.computeVertexNormals();
+  return geo;
+}
+
+function makeScene(canvasId,buildFn){
+  const canvas=document.getElementById(canvasId);
+  const cell=canvas.parentElement;
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x03050c);
+  scene.fog=new THREE.FogExp2(0x03050c,0.058);
+  const camera=new THREE.PerspectiveCamera(40,1,0.01,100);
+  scene.add(new THREE.AmbientLight(0x1a2a50,1.4));
+  const dl=new THREE.DirectionalLight(0xffffff,1.6);dl.position.set(6,9,5);dl.castShadow=true;scene.add(dl);
+  const pl1=new THREE.PointLight(0x4411cc,3.0,14);pl1.position.set(-5,4,1);scene.add(pl1);
+  const pl2=new THREE.PointLight(0x00ddaa,2.0,12);pl2.position.set(4,2,-3);scene.add(pl2);
+  let devGroup=new THREE.Group();scene.add(devGroup);
+  let drag=false,prev={x:0,y:0},sph={theta:Math.PI/5,phi:Math.PI/3.8,r:7.5};
+  function camUpd(){camera.position.set(sph.r*Math.sin(sph.phi)*Math.sin(sph.theta),sph.r*Math.cos(sph.phi),sph.r*Math.sin(sph.phi)*Math.cos(sph.theta));camera.lookAt(0,0.1,0);}
+  canvas.addEventListener('mousedown',e=>{drag=true;prev={x:e.clientX,y:e.clientY};e.stopPropagation();});
+  window.addEventListener('mouseup',()=>drag=false);
+  canvas.addEventListener('mousemove',e=>{if(!drag)return;sph.theta-=(e.clientX-prev.x)*0.008;sph.phi=Math.max(0.05,Math.min(Math.PI/2.05,sph.phi-(e.clientY-prev.y)*0.008));prev={x:e.clientX,y:e.clientY};camUpd();});
+  canvas.addEventListener('wheel',e=>{sph.r=Math.max(2.5,Math.min(16,sph.r+e.deltaY*0.012));camUpd();e.preventDefault();},{passive:false});
+  function rebuild(p){while(devGroup.children.length)devGroup.remove(devGroup.children[0]);buildFn(devGroup,p);const grid=new THREE.GridHelper(14,28,0x0a1830,0x07111f);grid.position.y=-1.0;devGroup.add(grid);}
+  function resize(){const w=cell.clientWidth,h=cell.clientHeight;if(w<1||h<1)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  function animate(){requestAnimationFrame(animate);if(!drag){sph.theta+=0.0010;camUpd();}pl1.intensity=2.8+0.5*Math.sin(Date.now()*0.0008);pl2.intensity=1.8+0.4*Math.sin(Date.now()*0.0011+1);renderer.render(scene,camera);}
+  camUpd();resize();animate();window.addEventListener('resize',resize);
+  return {rebuild,resize};
+}
+
+function buildGAA(grp){
+  const mSub=mat(0x0d1f3a,{m:0.2,r:0.8,e:0x050c1a,ei:0.1});
+  const mSheet=mat(0xa855f7,{m:0.08,r:0.4,e:0x140820,ei:0.25});
+  const mOx=mat(0x8040d0,{m:0.1,r:0.3,o:0.45,e:0x100818,ei:0.2});
+  const mGate=mat(0xd0a040,{m:0.9,r:0.15,e:0x302000,ei:0.08});
+  const mSD=mat(0xc04020,{m:0.7,r:0.25,e:0x200808,ei:0.10});
+  const totalH=(N_SHEETS-1)*(SHEET_T+SPACING);
+  box(grp,W_PHYS+1.4,0.3,GATE_L+1.4,0,-totalH/2-0.6,0,mSub);
+  for(let i=0;i<N_SHEETS;i++){
+    const y=-totalH/2+i*(SHEET_T+SPACING);
+    box(grp,W_PHYS,SHEET_T,GATE_L+0.7,0,y,0,mSheet);
+    box(grp,W_PHYS+0.09,SHEET_T+0.09,GATE_L*0.82,0,y,0,mOx);
+  }
+  const gH=totalH+SHEET_T+0.35;
+  box(grp,W_PHYS+0.4,gH,GATE_L*0.82,0,0,0,mGate);
+  box(grp,W_PHYS+0.22,gH*0.65,0.38,0,0,GATE_L/2+0.19,mSD);
+  box(grp,W_PHYS+0.22,gH*0.65,0.38,0,0,-GATE_L/2-0.19,mSD);
+  grp.add(new THREE.ArrowHelper(new THREE.Vector3(0,1,0),new THREE.Vector3(W_PHYS/2+0.4,-totalH/2,0),totalH+SHEET_T+0.5,0xa855f7,0.13,0.09));
+}
+
+function buildWave(grp,p){
+  const {N,amp} = p;
+  const lam=W_PHYS/N;
+  const mSub=mat(0x0d1f3a,{m:0.2,r:0.8,e:0x050c1a,ei:0.1});
+  const mSheet=mat(0x00d4a8,{m:0.08,r:0.4,e:0x082018,ei:0.28});
+  const mOx=mat(0x40c090,{m:0.1,r:0.3,o:0.42,e:0x081810,ei:0.2});
+  const mGate=mat(0xd0a040,{m:0.9,r:0.15,e:0x302000,ei:0.08});
+  const mSD=mat(0xc04020,{m:0.7,r:0.25,e:0x200808,ei:0.10});
+  const mPeak=mat(0xff4444,{m:1,r:0.1,e:0xff2222,ei:0.9});
+  const totalH=(N_SHEETS-1)*(SHEET_T+SPACING);
+  box(grp,W_PHYS+amp*2+1.4,0.3,GATE_L+1.4,0,-totalH/2-0.6,0,mSub);
+  for(let i=0;i<N_SHEETS;i++){
+    const y=-totalH/2+i*(SHEET_T+SPACING);
+    const geo=waveRibbon(W_PHYS/2,GATE_L/2,80,60,amp,lam,SHEET_T);
+    const mesh=new THREE.Mesh(geo,mSheet);mesh.position.set(0,y,0);grp.add(mesh);
+    box(grp,W_PHYS+amp*2+0.12,SHEET_T+0.10,GATE_L*0.82,0,y,0,mOx);
+    for(let k=0;k<N;k++){
+      const x=-W_PHYS/2+lam*(k+0.25);
+      const s=new THREE.Mesh(new THREE.SphereGeometry(0.042,8,8),mPeak);
+      s.position.set(x,y+amp+SHEET_T/2,0);grp.add(s);
+    }
+  }
+  const gH=totalH+SHEET_T+amp*2+0.38;
+  box(grp,W_PHYS+amp*2+0.42,gH,GATE_L*0.82,0,0,0,mGate);
+  box(grp,W_PHYS+0.22,gH*0.65,0.38,0,0,GATE_L/2+0.19,mSD);
+  box(grp,W_PHYS+0.22,gH*0.65,0.38,0,0,-GATE_L/2-0.19,mSD);
+  grp.add(new THREE.ArrowHelper(new THREE.Vector3(0,1,0),new THREE.Vector3(W_PHYS/2+amp+0.4,-totalH/2,0),totalH+SHEET_T+0.5,0x00d4a8,0.13,0.09));
+}
+
+const gaaScene  = makeScene('cv-gaa',  grp=>buildGAA(grp));
+const waveScene = makeScene('cv-wave', (grp,p)=>buildWave(grp,p));
+gaaScene.rebuild({});
+
+// ═══════════════════════════════════════
+//  CHART.JS CHARTS
+// ═══════════════════════════════════════
+const CHART_FONT = "'JetBrains Mono', monospace";
+const gridColor = 'rgba(40,90,200,0.10)';
+const tickColor = '#243550';
+const baseOpts = {
+  responsive:true, maintainAspectRatio:false,
+  animation:{duration:300},
+  plugins:{legend:{labels:{font:{family:CHART_FONT,size:9},color:'#4a6a8a',boxWidth:12,padding:8}},tooltip:{titleFont:{family:CHART_FONT,size:9},bodyFont:{family:CHART_FONT,size:9},backgroundColor:'rgba(6,10,22,0.95)',borderColor:'rgba(40,90,200,0.3)',borderWidth:1}},
+  scales:{
+    x:{grid:{color:gridColor},ticks:{color:tickColor,font:{family:CHART_FONT,size:8}}},
+    y:{grid:{color:gridColor},ticks:{color:tickColor,font:{family:CHART_FONT,size:8}}}
+  }
+};
+
+// PSD chart
+const ctxPSD = document.getElementById('ch-psd').getContext('2d');
+const chartPSD = new Chart(ctxPSD,{type:'line',data:{labels:[],datasets:[
+  {label:'GAA FET',borderColor:'rgba(168,85,247,0.8)',backgroundColor:'rgba(168,85,247,0.05)',pointRadius:0,borderWidth:1.5,data:[]},
+  {label:'Wave FET',borderColor:'rgba(0,212,168,0.9)',backgroundColor:'rgba(0,212,168,0.06)',pointRadius:0,borderWidth:2,data:[]}
+]},options:{...JSON.parse(JSON.stringify(baseOpts)),plugins:{...JSON.parse(JSON.stringify(baseOpts)).plugins}}});
+
+// Nt vs kappa chart
+const ctxNt = document.getElementById('ch-nt').getContext('2d');
+const chartNt = new Chart(ctxNt,{type:'line',data:{labels:[],datasets:[
+  {label:'Nt(κ) = Nt0·(1+α·κ̃)',borderColor:'rgba(251,191,36,0.9)',backgroundColor:'rgba(251,191,36,0.08)',pointRadius:3,borderWidth:2,data:[]},
+  {label:'현재 N 위치',borderColor:'rgba(0,212,168,1)',backgroundColor:'rgba(0,212,168,0.7)',pointRadius:8,borderWidth:0,data:[],type:'scatter',showLine:false}
+]},options:{...JSON.parse(JSON.stringify(baseOpts))}});
+
+// RTN chart
+const ctxRTN = document.getElementById('ch-rtn').getContext('2d');
+const chartRTN = new Chart(ctxRTN,{type:'line',data:{labels:[],datasets:[
+  {label:'GAA: 트랩 점유율',borderColor:'rgba(168,85,247,0.8)',backgroundColor:'rgba(168,85,247,0.04)',pointRadius:0,borderWidth:1.5,data:[],stepped:true},
+  {label:'Wave: 트랩 점유율 (κ 증가)',borderColor:'rgba(0,212,168,0.9)',backgroundColor:'rgba(0,212,168,0.05)',pointRadius:0,borderWidth:2,data:[],stepped:true}
+]},options:{...JSON.parse(JSON.stringify(baseOpts))}});
+
+// Sweep chart
+const ctxSweep = document.getElementById('ch-sweep').getContext('2d');
+const chartSweep = new Chart(ctxSweep,{type:'bar',data:{labels:[],datasets:[
+  {label:'Ion 향상 (%)',backgroundColor:'rgba(0,212,168,0.5)',borderColor:'rgba(0,212,168,0.9)',borderWidth:1,data:[],yAxisID:'y'},
+  {label:'Nt 증가 (%)',backgroundColor:'rgba(251,191,36,0.4)',borderColor:'rgba(251,191,36,0.8)',borderWidth:1,data:[],yAxisID:'y2'}
+]},options:{...JSON.parse(JSON.stringify(baseOpts)),scales:{
+  x:{grid:{color:gridColor},ticks:{color:tickColor,font:{family:CHART_FONT,size:8}}},
+  y:{grid:{color:gridColor},ticks:{color:tickColor,font:{family:CHART_FONT,size:8}},position:'left',title:{display:true,text:'Ion 향상 (%)',color:'rgba(0,212,168,0.6)',font:{family:CHART_FONT,size:8}}},
+  y2:{grid:{color:'transparent'},ticks:{color:tickColor,font:{family:CHART_FONT,size:8}},position:'right',title:{display:true,text:'Nt 증가 (%)',color:'rgba(251,191,36,0.6)',font:{family:CHART_FONT,size:8}}}
+}}});
+
+// FOM chart
+const ctxFOM = document.getElementById('ch-fom').getContext('2d');
+const chartFOM = new Chart(ctxFOM,{type:'line',data:{labels:[],datasets:[
+  {label:'FOM(N)',borderColor:'rgba(0,212,168,0.9)',backgroundColor:'rgba(0,212,168,0.08)',pointRadius:4,borderWidth:2,data:[],fill:true},
+  {label:'현재 N',borderColor:'rgba(251,191,36,1)',backgroundColor:'rgba(251,191,36,0.8)',pointRadius:8,borderWidth:0,data:[],type:'scatter',showLine:false}
+]},options:{...JSON.parse(JSON.stringify(baseOpts))}});
+
+// ═══════════════════════════════════════
+//  UPDATE FUNCTIONS
+// ═══════════════════════════════════════
+function setEl(id,v){const e=document.getElementById(id);if(e)e.textContent=v;}
+
+function renderNDots(N){
+  const c=document.getElementById('n-dots');if(!c)return;
+  c.innerHTML='';c.style.display='flex';c.style.gap='3px';c.style.flexWrap='wrap';
+  for(let i=1;i<=10;i++){
+    const d=document.createElement('div');
+    d.style.cssText=`width:16px;height:16px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:7px;font-weight:600;transition:all 0.18s;`;
+    d.textContent=i;
+    if(i<=N){d.style.background='rgba(0,212,168,0.3)';d.style.border='1px solid rgba(0,212,168,0.6)';d.style.color='#00d4a8';}
+    else{d.style.background='rgba(255,255,255,0.02)';d.style.border='1px solid rgba(40,90,200,0.15)';d.style.color='#243550';}
+    c.appendChild(d);
+  }
+}
+
+function updatePSDChart(d){
+  const freqs=[], gaaVals=[], waveVals=[];
+  const alphaH_gaa=2e-3, alphaH_wave=alphaH_gaa*d.nt;
+  for(let i=1;i<=50;i++){
+    const f=Math.pow(10,i/10);
+    freqs.push(f.toExponential(1));
+    gaaVals.push(alphaH_gaa/f);
+    waveVals.push(alphaH_wave/f * d.ratio);
+  }
+  chartPSD.data.labels=freqs;
+  chartPSD.data.datasets[0].data=gaaVals;
+  chartPSD.data.datasets[1].data=waveVals;
+  chartPSD.update('none');
+  setEl('psd-formula',`S_Id(f) ∝ 1/f | GAA Nt0 대비 Wave: ×${d.nt.toFixed(2)} (α=${gAlpha})`);
+}
+
+function updateNtChart(d){
+  const ks=[], vals=[];
+  const kRef = kappaMax(0.20,5);
+  for(let i=0;i<=20;i++){
+    const kNorm=i/20;
+    ks.push((kNorm*kRef).toFixed(2));
+    vals.push(1+gAlpha*kNorm);
+  }
+  chartNt.data.labels=ks;
+  chartNt.data.datasets[0].data=vals;
+  chartNt.data.datasets[1].data=[{x:(d.kNorm*kRef).toFixed(2),y:d.nt}];
+  chartNt.update('none');
+}
+
+function updateRTNChart(d){
+  const ts=[], gaa=[], wave=[];
+  // RTN: simulated time trace (periodic trap)
+  for(let t=0;t<100;t++){
+    ts.push(t);
+    const pgaa = (Math.sin(t*0.28) > 0.2) ? 0.05 : 0;
+    const pwave = (Math.sin(t*0.28*d.nt) > 0.1) ? 0.05*d.nt : 0;
+    gaa.push(pgaa);
+    wave.push(pwave);
+  }
+  chartRTN.data.labels=ts;
+  chartRTN.data.datasets[0].data=gaa;
+  chartRTN.data.datasets[1].data=wave;
+  chartRTN.update('none');
+}
+
+function updateSweepChart(){
+  const Ns=[1,2,3,4,5,6,7,8,9,10];
+  const ionVals=[], ntVals=[];
+  for(const n of Ns){
+    const d=calcPhysics(n,gAmp,gAlpha);
+    ionVals.push(((d.ion-1)*100).toFixed(1));
+    ntVals.push(((d.nt-1)*100).toFixed(1));
+  }
+  chartSweep.data.labels=Ns.map(n=>'N='+n);
+  chartSweep.data.datasets[0].data=ionVals;
+  chartSweep.data.datasets[1].data=ntVals;
+  chartSweep.update('none');
+}
+
+function updateFOMChart(d){
+  const Ns=[1,2,3,4,5,6,7,8,9,10];
+  const fomVals=[];
+  let optN=1, maxFom=-Infinity;
+  for(const n of Ns){
+    const p=calcPhysics(n,gAmp,gAlpha);
+    const fv=isFinite(p.fom)?+p.fom.toFixed(3):0;
+    fomVals.push(fv);
+    if(fv>maxFom){maxFom=fv;optN=n;}
+  }
+  chartFOM.data.labels=Ns.map(n=>'N='+n);
+  chartFOM.data.datasets[0].data=fomVals;
+  chartFOM.data.datasets[1].data=[{x:'N='+d.N,y:isFinite(d.fom)?+d.fom.toFixed(3):0}];
+  chartFOM.update('none');
+  setEl('opt-N','N = '+optN);
+  setEl('opt-fom','최대 FOM: '+maxFom.toFixed(3));
+}
+
+function updateCmpTable(d){
+  const rows=[
+    ['W_eff / W_phys', '1.000×', d.ratio.toFixed(4)+'×', 'good', '+'+(d.dW*100).toFixed(2)+'%'],
+    ['κ_max (μm⁻¹)', '0', d.kappa.toFixed(3), 'warn', 'N²에 비례'],
+    ['Ion 향상', '기준', '×'+d.ion.toFixed(3), 'good', '+'+(( d.ion-1)*100).toFixed(1)+'%'],
+    ['SS (mV/dec)', SS_GAA+'–'+(SS_GAA+4), (d.ss*(0.97)).toFixed(0)+'–'+(d.ss*(1.03)).toFixed(0), d.ss<SS_GAA*1.05?'warn':'bad', '+'+(d.ss-SS_GAA).toFixed(1)],
+    ['DIBL (mV/V)', DIBL_GAA, d.dibl.toFixed(1), 'good', (d.dibl-DIBL_GAA).toFixed(1)],
+    ['Nt / Nt0', '1.00×', d.nt.toFixed(3)+'×', d.nt<1.1?'neu':d.nt<1.3?'warn':'bad', '+'+(( d.nt-1)*100).toFixed(1)+'%'],
+    ['λ = W/N', '—', (W_PHYS/d.N).toFixed(3)+' μm', 'neu', '1/N'],
+    ['Gate 제어', '4면', '4면+굴곡', 'good', '강화'],
+  ];
+  const tb=document.getElementById('cmp-tbody');
+  if(!tb)return;
+  tb.innerHTML=rows.map(([p,g,w,cls,diff])=>`
+    <tr>
+      <td style="font-size:9px;color:var(--tmid)">${p}</td>
+      <td style="color:var(--cgaa)">${g}</td>
+      <td style="color:var(--cwave)">${w}</td>
+      <td><span class="badge ${cls}">${diff}</span></td>
+    </tr>`).join('');
+}
+
+function updateAll(){
+  const d=getState();
+
+  // 3D
+  waveScene.rebuild({N:d.N, amp:d.amp});
+
+  // 슬라이더 표시값
+  setEl('vN',d.N);setEl('vA',gAmp.toFixed(2));
+  setEl('fv-N',d.N);setEl('fv-A',gAmp.toFixed(2));setEl('fv-alpha',gAlpha.toFixed(1));
+  setEl('nsv-N',d.N);setEl('nsv-A',gAmp.toFixed(2));setEl('nsv-alpha',gAlpha.toFixed(1));
+  renderNDots(d.N);
+
+  // N dots panel
+  document.getElementById('slN').value=d.N;
+  document.getElementById('slA').value=gAmp;
+  document.getElementById('fs-N').value=d.N;
+  document.getElementById('fs-A').value=gAmp;
+  document.getElementById('fs-alpha').value=gAlpha;
+  document.getElementById('ns-N').value=d.N;
+  document.getElementById('ns-A').value=gAmp;
+  document.getElementById('ns-alpha').value=gAlpha;
+
+  // Live KPI
+  setEl('kpi-weff',(W_PHYS*d.ratio).toFixed(3)+' μm  (+'+(d.dW*100).toFixed(1)+'%)');
+  setEl('kpi-kappa','κ_max = '+d.kappa.toFixed(3)+' μm⁻¹');
+  setEl('kpi-lam',(W_PHYS/d.N).toFixed(3)+' μm');
+  setEl('kpi-ion','Ion 향상: ×'+d.ion.toFixed(3));
+  setEl('kap-ov','N='+d.N+' · κ='+d.kappa.toFixed(2)+' · W_eff +'+(d.dW*100).toFixed(1)+'%');
+
+  // Status bar
+  setEl('sb-n',d.N);
+  setEl('sb-weff',d.ratio.toFixed(3)+'×');
+  setEl('sb-kappa',d.kappa.toFixed(2)+' μm⁻¹');
+  setEl('sb-ion','×'+d.ion.toFixed(3));
+  setEl('sb-ss',d.ss.toFixed(0)+' mV/dec');
+  setEl('sb-fom',isFinite(d.fom)?d.fom.toFixed(2):'∞');
+
+  // Top nav
+  setEl('m-n','N='+d.N);
+  setEl('m-kappa','κ='+d.kappa.toFixed(2));
+  setEl('m-weff','Weff='+d.ratio.toFixed(3)+'×');
+
+  // Metrics tab
+  setEl('mk-weff',d.ratio.toFixed(4)+'×');
+  setEl('mk-kappa',d.kappa.toFixed(3));
+  setEl('mk-ion','×'+d.ion.toFixed(3));
+  setEl('mk-nt',d.nt.toFixed(3)+'×');
+  setEl('mk-ss',d.ss.toFixed(1));
+  updateCmpTable(d);
+
+  // FOM tab
+  setEl('fom-val',isFinite(d.fom)?d.fom.toFixed(3):'∞');
+  setEl('fom-unit','ΔIon=+'+(( d.ion-1)*100).toFixed(1)+'%  /  ΔNt=+'+(( d.nt-1)*100).toFixed(1)+'%');
+
+  // Charts
+  updatePSDChart(d);
+  updateNtChart(d);
+  updateRTNChart(d);
+  updateSweepChart();
+  updateFOMChart(d);
+}
+
+// ═══════════════════════════════════════
+//  SLIDER WIRING
+// ═══════════════════════════════════════
+function wireSlider(id, setter){
+  document.getElementById(id).addEventListener('input',function(){setter(parseFloat(this.value));updateAll();});
+}
+wireSlider('slN',  v=>{gN=Math.round(v);});
+wireSlider('slA',  v=>{gAmp=v;});
+wireSlider('fs-N', v=>{gN=Math.round(v);});
+wireSlider('fs-A', v=>{gAmp=v;});
+wireSlider('fs-alpha',v=>{gAlpha=v;});
+wireSlider('ns-N', v=>{gN=Math.round(v);});
+wireSlider('ns-A', v=>{gAmp=v;});
+wireSlider('ns-alpha',v=>{gAlpha=v;});
+
+// ═══════════════════════════════════════
+//  VIEW MODES
+// ═══════════════════════════════════════
+let currentView='duo';
+function setView(mode){
+  currentView=mode;
+  const main=document.getElementById('viz-area');
+  ['sb-duo','sb-gaa','sb-wave','vb-duo','vb-solo-gaa','vb-solo-wave'].forEach(id=>{
+    const e=document.getElementById(id);if(e)e.classList.remove('active');
+  });
+  if(mode==='duo'){
+    main.style.gridTemplateColumns='1fr 1fr';
+    document.getElementById('cell-gaa').style.display='block';
+    document.getElementById('cell-wave').style.display='block';
+    document.getElementById('sb-duo')?.classList.add('active');
+    document.getElementById('vb-duo')?.classList.add('active');
+  } else if(mode==='gaa'){
+    main.style.gridTemplateColumns='1fr';
+    document.getElementById('cell-gaa').style.display='block';
+    document.getElementById('cell-wave').style.display='none';
+    document.getElementById('sb-gaa')?.classList.add('active');
+    document.getElementById('vb-solo-gaa')?.classList.add('active');
+  } else {
+    main.style.gridTemplateColumns='1fr';
+    document.getElementById('cell-gaa').style.display='none';
+    document.getElementById('cell-wave').style.display='block';
+    document.getElementById('sb-wave')?.classList.add('active');
+    document.getElementById('vb-solo-wave')?.classList.add('active');
+  }
+  setTimeout(()=>{gaaScene.resize();waveScene.resize();},60);
+}
+
+// ═══════════════════════════════════════
+//  TAB SWITCHING
+// ═══════════════════════════════════════
+const tabIds=['tab-3d','tab-noise','tab-metrics','tab-fom'];
+function switchTab(idx,btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  tabIds.forEach((id,i)=>{
+    const el=document.getElementById(id);
+    if(i===0){el.style.display=i===idx?'flex':'none';}
+    else{el.classList.toggle('active-tab',i===idx);}
+  });
+  if(idx===0)setTimeout(()=>{gaaScene.resize();waveScene.resize();},60);
+}
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+updateAll();
+</script>
+</body>
+</html>
